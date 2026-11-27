@@ -7,10 +7,10 @@ import torch.nn as nn
 
 class SwinClassifier(nn.Module):
 
-    def __init__(self,embed_dim,window_size,in_channel,patch_size,num_stage,num_class,*args, **kwargs):
+    def __init__(self,embed_dim,in_channel,patch_size,num_stage,num_class,window_sizes,num_heads,depths,*args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.backbone=Swin(embed_dim,window_size,in_channel,patch_size,num_stage)
+        self.backbone=Swin(embed_dim,in_channel,patch_size,num_stage,window_sizes,num_heads,depths)
         final_dim=embed_dim*(2**(num_stage-1))
         self.head=Head(final_dim,num_class)
 

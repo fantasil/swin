@@ -21,7 +21,7 @@ logs/
 *.pth
 *.ckpt
 
-# OS
+# OSaccomplishimp
 .DS_Store
 Thumbs.db
 

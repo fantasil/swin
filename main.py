@@ -14,12 +14,12 @@ def main():
     device="cuda" if torch.cuda.is_available() else "cpu"
     train_datalader=build_CIFAR10_loader("train",16,False,True,40,size=None)
     
-    model=SwinClassifier(embed_dim=96,window_size=7,in_channel=3,patch_size=4,num_stage=4,num_class=10)
+    model=SwinClassifier(embed_dim=96,in_channel=3,patch_size=2,num_stage=4,num_class=10,window_sizes=[7,4,2,2],num_heads=[3,6,12,24],depths=[2,2,6,2])
     task=Classification(model)
 
     trainer=Trainer(train_datalader,train_datalader,task,device)
 
-    trainer.fit(50)
+    trainer.fit(60)
 
 
 from block import MsaBlock

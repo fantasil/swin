@@ -42,12 +42,18 @@ class MsaBlock(nn.Module):
         assert 0<=shift_size <M,f"[MsaBlock]:bad shift size"
 
         atten_bias=self._build_relativate_position_bias(relative_position_index)
-        
+
+        window_partition_flag=H>M or W>M 
+        cyclic_shift_flag=shift_size>0 and window_partition_flag
+
         #roll
-        if S>0:
+        if cyclic_shift_flag:
             x=torch.roll(x,(-S,-S),dims=(1,2))
         #window-partition
-        x=x.view(B,H//M,M,W//M,M,C).permute(0,1,3,2,4,5).contiguous().view(-1,M**2,C)
+        if window_partition_flag:
+            x=x.view(B,H//M,M,W//M,M,C).permute(0,1,3,2,4,5).contiguous().view(-1,M**2,C)
+        else:
+            x=x.view(B,-1,C)
         residual=x
         #LN
         x:torch.Tensor=self.norm_1(x)
@@ -58,9 +64,12 @@ class MsaBlock(nn.Module):
         x=self.norm_2(x)
         x=residual+self.mlp(x)
         #window-repartition
-        x=x.view(B,H//M,W//M,M,M,C).permute(0,1,3,2,4,5).contiguous().view(B,H,W,C)
+        if window_partition_flag:
+            x=x.view(B,H//M,W//M,M,M,C).permute(0,1,3,2,4,5).contiguous().view(B,H,W,C)
+        else:
+            x=x.view(B,H,W,C)
         #reverse
-        if S>0:
+        if cyclic_shift_flag:
             x=torch.roll(x,(S,S),dims=(1,2))
         return x
 
@@ -85,4 +94,38 @@ class MsaBlock(nn.Module):
             if isinstance(m,nn.Linear):
                 nn.init.trunc_normal_(m.weight,std=0.02)
                 nn.init.zeros_(m.bias)
+
+
+    def _forward_bk(self,x:torch.Tensor,atten_mask:torch.Tensor,shift_size:int,relative_position_index:torch.Tensor):
+        """
+        x:[B,H,W,C]
+        """
+        B,H,W,C=x.shape
+        M=self.window_size
+        S=shift_size #shift size
+        assert H%M==0 and W%M==0,f"[MsaBlock]:assert H%M==0 or W%M==0 failed with [H:{H},W:{W},M:{M}]"
+        assert 0<=shift_size <M,f"[MsaBlock]:bad shift size"
+
+        atten_bias=self._build_relativate_position_bias(relative_position_index)
+
+        #roll
+        if S>0:
+            x=torch.roll(x,(-S,-S),dims=(1,2))
+        #window-partition
+        x=x.view(B,H//M,M,W//M,M,C).permute(0,1,3,2,4,5).contiguous().view(-1,M**2,C)
+        residual=x
+        #LN
+        x:torch.Tensor=self.norm_1(x)
+        #sw_msa
+        x=residual+self.atten(x,atten_mask=atten_mask,atten_bias=atten_bias)
+        residual=x
+        #LN
+        x=self.norm_2(x)
+        x=residual+self.mlp(x)
+        #window-repartition
+        x=x.view(B,H//M,W//M,M,M,C).permute(0,1,3,2,4,5).contiguous().view(B,H,W,C)
+        #reverse
+        if S>0:
+            x=torch.roll(x,(S,S),dims=(1,2))
+        return x
 
