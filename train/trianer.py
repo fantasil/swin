@@ -9,14 +9,26 @@ class Trainer:
     def __init__(self,
                  train_dataloader,
                  valid_dataloader,
+                 test_dataloader,
                  task:Classification,
-                 device:torch.device
+                 device:torch.device,
+                 epoches
                  ):
         self.train_dataloader=train_dataloader
         self.valid_dataloader=valid_dataloader
+        self.test_dataloader=test_dataloader
         self.task=task.to(device)
         self.optimizer=torch.optim.AdamW(self.task.parameters(),lr=1e-4)
+        self.scheduler=torch.optim.lr_scheduler.CosineAnnealingLR(self.optimizer,T_max=epoches,eta_min=1e-6)
         self.device=device
+        self.epoches=epoches
+        self.cur_epoch=0
+
+    def set_epoches(self,epoches:int):
+        if self.cur_epoch!=0:
+            raise RuntimeError(f"cur_epoch !=0,can't reset epoches")
+        self.epoches=epoches
+        self.scheduler=torch.optim.lr_scheduler.CosineAnnealingLR(self.optimizer,T_max=epoches,eta_min=1e-6)
 
 
     def train_step(self,imgs:torch.Tensor,labels:torch.Tensor):
@@ -48,9 +60,17 @@ class Trainer:
         labels=labels.to(self.device)
 
         output=self.task(imgs,labels)
+
         loss=output["loss"]
+        logits:torch.Tensor=output["logits"]
+
+        preds=logits.argmax(dim=-1)
+        correct=(preds==labels).sum().item()
+        
         return {
-            "loss":loss
+            "loss":loss,
+            "correct":correct,
+            "num_sample":labels.size(0)
         }
 
         
@@ -65,9 +85,9 @@ class Trainer:
             avg_loss=total_loss/len(self.train_dataloader)
             print(f"[TrainLoop]:epoch:{epoch},loss:{avg_loss}")
 
-    def fit(self,epoches):
+    def fit(self):
         with open("temp.txt","a",encoding="utf-8") as file:
-            for epoch in range(epoches):
+            while self.cur_epoch<self.epoches:
                 self.task.train()
                 train_total_loss=0.0
                 train_total_correct=0
@@ -75,10 +95,10 @@ class Trainer:
                 for i,batch in enumerate(self.train_dataloader):
                     imgs,labels=batch["imgs"],batch["labels"]
                     result=self.train_step(imgs,labels)
-                    loss=result["loss"]
+                    loss:torch.Tensor=result["loss"]
                     correct=result["correct"]
                     num_sample=result["num_sample"]
-                    print(f"[Fit]:epoch:{epoch},batch:{i},train_loss:{loss.item():.4f},correct:{correct},num_sample:{num_sample}")
+                    print(f"[Fit]:epoch:{self.cur_epoch},batch:{i},train_loss:{loss.item():.4f},correct:{correct},num_sample:{num_sample}")
                     
                     train_total_loss+=loss.item()
                     train_total_correct+=correct
@@ -96,9 +116,54 @@ class Trainer:
 
                 # eval_avg_loss=eval_total_loss/len(self.valid_dataloader)
                 #print(f"[Test]:epoch:{epoch},train_avg_loss:{train_avg_loss:.4f},eval_avg_loss:{eval_avg_loss:.4f}")
-                print(f"[Test]:epoch:{epoch},train_avg_loss:{train_avg_loss:.4f},train_correct_rate:{train_correct_rate}")
+                print(f"[Test]:epoch:{self.cur_epoch},train_avg_loss:{train_avg_loss:.4f},train_correct_rate:{train_correct_rate:.4f}")
                 #file.write(f"[Test]:epoch:{epoch},train_avg_loss:{train_avg_loss:.4f},eval_avg_loss:{eval_avg_loss:.4f}")
-                file.write(f"[Test]:epoch:{epoch},train_avg_loss:{train_avg_loss:.4f},train_correct_rate:{train_correct_rate}\n")
+                file.write(f"[Test]:epoch:{self.cur_epoch},train_avg_loss:{train_avg_loss:.4f},train_correct_rate:{train_correct_rate:.4f}\n")
+                self.cur_epoch+=1
+
+    def fit_test(self,):
+        total_loss=0.0
+        total_correct=0
+        total_samples=0
+        for i,batch in enumerate(self.test_dataloader):
+            imgs,labels=batch["imgs"],batch["labels"]
+            result=self.eval_step(imgs,labels)
+
+            loss:torch.Tensor=result["loss"]
+            correct=result["correct"]
+            num_sample=result["num_sample"]
+
+            total_loss+=loss.item()
+            total_correct+=correct
+            total_samples+=num_sample
+
+            print(f"[FitTest]:epoch:{self,self.cur_epoch},batch:{i},train_loss:{loss.item():.4f},correct:{correct},num_sample:{num_sample}")
+
+        avg_loss=total_loss/len(self.test_dataloader)
+        correct_rate=total_correct/total_samples
+        print(f"[FitTest]:epoch:{self.cur_epoch},avg_loss:{avg_loss:.4f},correct_rate:{correct_rate:.4f}")
+            
+
+    def save(self,path):
+
+        checkpoint={
+            "task":self.task.state_dict(),
+            "optimizer":self.optimizer.state_dict(),
+            "scheduler":self.scheduler.state_dict(),
+            "cur_epoch":self.cur_epoch,
+            "epoches":self.epoches
+        }
+
+        torch.save(checkpoint,path)
+
+    def load(self,path,map_location):
+        checkpoint=torch.load(path,map_location=map_location,weights_only=True)
+        self.task.load_state_dict(checkpoint["task"])
+        self.optimizer.load_state_dict(checkpoint["optimizer"])
+        self.scheduler.load_state_dict(checkpoint["scheduler"])
+        self.cur_epoch=checkpoint["cur_epoch"]
+        self.epoches=checkpoint["epoches"]
+
 
         
 

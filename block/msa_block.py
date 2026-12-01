@@ -1,5 +1,6 @@
 from fantasil_libs.attentions import StdAttention
 from fantasil_libs.utils.ffn import BaseFeedForward
+from fantasil_libs.utils import MLP
 
 
 import torch
@@ -7,20 +8,13 @@ import torch.nn as nn
 
 
 class MsaBlock(nn.Module):
-    def __init__(self, embed_dim,num_head,window_size,*args, **kwargs):
+    def __init__(self, embed_dim,num_head,window_size,dropout=0.1,*args, **kwargs):
         super().__init__(*args, **kwargs)
         self.norm_1=nn.LayerNorm(embed_dim)
         self.norm_2=nn.LayerNorm(embed_dim)
-        self.atten=StdAttention(embed_dim,num_head)
+        self.atten=StdAttention(embed_dim,num_head,dropout)
         self.window_size=window_size
-        #self.mlp=BaseFeedForward(embed_dim,4*embed_dim)
-        self.mlp=nn.Sequential(
-            
-            nn.Linear(embed_dim,4*embed_dim),
-            nn.GELU(),
-            nn.Linear(4*embed_dim,embed_dim)
-            
-        )
+        self.mlp=MLP(embed_dim,4*embed_dim,dropout)
         # blk独立的可学习偏置参数,基于多头的粒度
         self.relative_position_bias_table=nn.Parameter(
             torch.zeros((2*window_size-1)**2,num_head)
@@ -90,10 +84,7 @@ class MsaBlock(nn.Module):
             nn.init.ones_(m.weight)
             nn.init.zeros_(m.bias)
 
-        for m in self.mlp:
-            if isinstance(m,nn.Linear):
-                nn.init.trunc_normal_(m.weight,std=0.02)
-                nn.init.zeros_(m.bias)
+
 
 
     def _forward_bk(self,x:torch.Tensor,atten_mask:torch.Tensor,shift_size:int,relative_position_index:torch.Tensor):

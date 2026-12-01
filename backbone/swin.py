@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 
 from stage import Stage
+from fantasil_libs.utils.tools import get_2d_position_encoding
 
 
 class PatchMerging(nn.Module):
@@ -38,6 +39,7 @@ class Swin(nn.Module):
                  window_sizes=[7,7,7,7],
                  num_heads=[3,6,12,14],
                  depths=[2,2,6,2],
+                 dropout=0.1,
                  *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.proj=nn.Linear(patch_size**2*in_channel,embed_dim) 
@@ -51,7 +53,7 @@ class Swin(nn.Module):
         dims=[embed_dim*2**i for i in range(num_stage)]
         self.stages=nn.ModuleList(
             [
-                Stage(dims[i],num_heads[i],window_sizes[i],depths[i]) for  i in range(num_stage)
+                Stage(dims[i],num_heads[i],window_sizes[i],depths[i],dropout) for  i in range(num_stage)
             ]
         )
 
@@ -63,14 +65,20 @@ class Swin(nn.Module):
     def forward(self,x:torch.Tensor):
         x=self._patch_partition(x)
         x=self._linear_embedding(x)
-        _,H,W,_=x.shape
+        x=self._add_position_encoding(x)
         x=self.stages[0](x)
         feature_list=[x]
         for merge,stage in zip(self.merges,self.stages[1:]):
             x=merge(x)
+            x=self._add_position_encoding(x)
             x=stage(x)
             feature_list.append(x)
         return feature_list
+
+    def _add_position_encoding(self,x:torch.Tensor):
+        _,H,W,C=x.shape
+        pos_embed=get_2d_position_encoding(H,W,C,device=x.device).view(1,H,W,C)
+        return x+pos_embed
 
 
 

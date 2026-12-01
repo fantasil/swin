@@ -3,10 +3,10 @@ import torch
 import torch.nn as nn
 
 class TransformerBlock(nn.Module):
-    def __init__(self, embed_dim,num_head,window_size,*args, **kwargs):
+    def __init__(self, embed_dim,num_head,window_size,dropout=0.1,*args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.w_msa=MsaBlock(embed_dim,num_head,window_size)
-        self.sw_msa=MsaBlock(embed_dim,num_head,window_size)
+        self.w_msa=MsaBlock(embed_dim,num_head,window_size,dropout)
+        self.sw_msa=MsaBlock(embed_dim,num_head,window_size,dropout)
         self.window_size=window_size
     def forward(self,x,shift_size,atten_mask,relative_position_index):
         
@@ -16,17 +16,18 @@ class TransformerBlock(nn.Module):
 
 class Stage(nn.Module):
 
-    def __init__(self, embed_dim:int,num_head:int,window_size:int,depth:int,*args, **kwargs):
+    def __init__(self, embed_dim:int,num_head:int,window_size:int,depth:int,dropout=0.1,*args, **kwargs):
         super().__init__(*args, **kwargs)
         assert depth%2==0,f"[Stage]:bad depth"
         self.blks=nn.ModuleList([
-            TransformerBlock(embed_dim,num_head,window_size) for _ in range(depth//2)
+            TransformerBlock(embed_dim,num_head,window_size,dropout) for _ in range(depth//2)
         ])
         self.window_size=window_size
         self.register_buffer("relative_position_index",self._build_relative_postion_index(window_size))
         
+        
 
-    def forward(self,x:torch.Tensor):
+    def forward(self,x:torch.Tensor,valid_mask:torch.Tensor=None):
         """
         x:[B,H,W,C]
         valid_mask:[B,H,W]
@@ -35,16 +36,15 @@ class Stage(nn.Module):
         M=self.window_size
         S=M//2
         #将H,W padding到M的整数倍
-        x,pad_mask=self._pad(x,self.window_size)
-        H_new,W_new=pad_mask.shape
-        pad_mask=pad_mask.view(1,H_new,W_new).expand(B,H_new,W_new)
+        x,valid_mask=self._pad(x,self.window_size,valid_mask)
+        _,H_new,W_new=valid_mask.shape
         # 构造cyclic_shift_mask
         cyclic_shift_mask=self._build_cyclic_shift_mask(H_new,W_new,M,S,device=x.device)
         # 转换成合适维度表示
         if cyclic_shift_mask is not None:
             cyclic_shift_mask=cyclic_shift_mask[None,:,None,:,:].expand(B,-1,-1,-1,-1).reshape(B*(H_new//M)*(W_new//M),1,M**2,M**2)
         # 合并mask
-        atten_mask=self._build_atten_mask(pad_mask,cyclic_shift_mask,M,S)
+        atten_mask=self._build_atten_mask(valid_mask,cyclic_shift_mask,M,S)
         for blk in self.blks:
             x=blk(x,atten_mask=atten_mask,shift_size=S,relative_position_index=self.relative_position_index)
 
@@ -52,27 +52,27 @@ class Stage(nn.Module):
         x=self._crop(x,H,W)
         return x
 
-    def _build_atten_mask(self,pad_mask:torch.Tensor,cyclic_shift_mask:torch.Tensor,window_size:int,shift_size:int):
+    def _build_atten_mask(self,valid_mask:torch.Tensor,cyclic_shift_mask:torch.Tensor,window_size:int,shift_size:int):
         """
-        pad_mask:[B,H,W]
-        cyclic_shift_mask:[HW//M**2,M**2,M**2]
+        valid_mask:[B,H,W]
+        cyclic_shift_mask:[BHW//M**2,M**2,M**2]
         """
 
         M=window_size
         S=shift_size
 
-        if pad_mask is not None:
-            B,H,W=pad_mask.shape
+        if valid_mask is not None:
+            B,H,W=valid_mask.shape
             if cyclic_shift_mask is not None:
-                pad_mask=torch.roll(pad_mask,shifts=(-S,-S),dims=(1,2))
+                valid_mask=torch.roll(valid_mask,shifts=(-S,-S),dims=(1,2))
             assert H%M==0 and W%M==0,f"[CyclicShiftMask]:assert H%M=0 or W%M=0 failed with [H:{H},W:{W},M:{M}]"
-            pad_mask=pad_mask.view(B,H//M,M,W//M,M).permute(0,1,3,2,4).contiguous().view(B*H*W//M**2,M**2)
-            pad_mask=pad_mask[:,:,None]&pad_mask[:,None,:] #[BHW//M**2,M**2,M**2]
-            pad_mask=pad_mask.view(B*H*W//M**2,1,M**2,M**2)
+            valid_mask=valid_mask.view(B,H//M,M,W//M,M).permute(0,1,3,2,4).contiguous().view(B*H*W//M**2,M**2)
+            valid_mask=valid_mask[:,:,None]&valid_mask[:,None,:] #[BHW//M**2,M**2,M**2]
+            valid_mask=valid_mask.view(B*H*W//M**2,1,M**2,M**2)
             if cyclic_shift_mask is not None:
-                atten_mask=pad_mask&cyclic_shift_mask
+                atten_mask=valid_mask&cyclic_shift_mask
             else:
-                atten_mask=pad_mask
+                atten_mask=valid_mask
         else:
             atten_mask=cyclic_shift_mask
         return atten_mask
@@ -141,17 +141,26 @@ class Stage(nn.Module):
         return relative_position_index
 
 
-    def _pad(self,x:torch.Tensor,window_size:int):
-        _,H,W,_=x.shape
+    def _pad(self,x:torch.Tensor,window_size:int,valid_mask:torch.Tensor=None):
+        """
+        x:[B,H,W,C]
+        window:int
+        valid_mask:[B,H,W]
+        """
+        B,H,W,_=x.shape
         M=window_size
         H_new=((H+M-1)//M)*M
         W_new=((W+M-1)//M)*M
         pad_h=(-H)%M
         pad_w=(-W)%M
         x_pad=torch.nn.functional.pad(x,(0,0,0,pad_w,0,pad_h))
-        valid_mask=torch.ones((H_new,W_new),dtype=torch.bool,device=x.device)
-        valid_mask[H:,:]=False
-        valid_mask[:,W:]=False
+        if valid_mask is not None:
+            valid_mask=torch.nn.functional.pad(valid_mask,(0,pad_w,0,pad_h),value=False)
+        else:
+            valid_mask=torch.ones((H_new,W_new),dtype=torch.bool,device=x.device)
+            valid_mask[H:,:]=False
+            valid_mask[:,W:]=False
+            valid_mask=valid_mask[None,:,:].expand(B,-1,-1)
         return x_pad,valid_mask
 
     def _crop(self,x:torch.Tensor,H:int,W:int):
