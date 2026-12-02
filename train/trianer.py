@@ -98,7 +98,8 @@ class Trainer:
                     loss:torch.Tensor=result["loss"]
                     correct=result["correct"]
                     num_sample=result["num_sample"]
-                    print(f"[Fit]:epoch:{self.cur_epoch},batch:{i},train_loss:{loss.item():.4f},correct:{correct},num_sample:{num_sample}")
+
+                    print(f"[Fit][Train]:epoch:{self.cur_epoch},batch:{i},train_loss:{loss.item():.4f},correct:{correct},num_sample:{num_sample}")
                     
                     train_total_loss+=loss.item()
                     train_total_correct+=correct
@@ -106,26 +107,44 @@ class Trainer:
                 train_avg_loss=train_total_loss/len(self.train_dataloader)
                 train_correct_rate=train_total_correct/train_total_sample
 
-                # self.task.eval()
-                # eval_total_loss=0.0
-                # for i,batch in enumerate(self.valid_dataloader):
-                #     imgs,labels=batch["imgs"],batch["labels"]
-                #     loss=self.eval_step(imgs,labels)["loss"]
-                #     print(f"[Fit]:epoch:{epoch},batch:{i},eval_loss:{loss.item():.4f}")
-                #     eval_total_loss+=loss.item()
+                self.task.eval()
+                eval_total_loss=0.0
+                eval_total_correct=0
+                eval_total_sample=0
+                for i,batch in enumerate(self.valid_dataloader):
+                    imgs,labels=batch["imgs"],batch["labels"]
+                    result=self.eval_step(imgs,labels)
+                    loss=result["loss"]
+                    correct=result["correct"]
+                    num_sample=result["num_sample"]
+                    
+                    print(f"[Fit][Valid]:epoch:{self.cur_epoch},batch:{i},eval_loss:{loss.item():.4f},correct:{correct},num_sample:{num_sample}")
 
-                # eval_avg_loss=eval_total_loss/len(self.valid_dataloader)
-                #print(f"[Test]:epoch:{epoch},train_avg_loss:{train_avg_loss:.4f},eval_avg_loss:{eval_avg_loss:.4f}")
+                    eval_total_loss+=loss.item()
+                    eval_total_correct+=correct
+                    eval_total_sample+=num_sample
+                eval_avg_loss=eval_total_loss/len(self.valid_dataloader)
+                eval_correct_rate=eval_total_correct/eval_total_sample
+
+                
                 print(f"[Test]:epoch:{self.cur_epoch},train_avg_loss:{train_avg_loss:.4f},train_correct_rate:{train_correct_rate:.4f}")
-                #file.write(f"[Test]:epoch:{epoch},train_avg_loss:{train_avg_loss:.4f},eval_avg_loss:{eval_avg_loss:.4f}")
-                file.write(f"[Test]:epoch:{self.cur_epoch},train_avg_loss:{train_avg_loss:.4f},train_correct_rate:{train_correct_rate:.4f}\n")
-                self.cur_epoch+=1
+                print(f"[Test]:epoch:{self.cur_epoch},eval_avg_loss:{eval_avg_loss:.4f},eval_correct_rate:{eval_correct_rate:.4f}")
 
-    def fit_test(self,):
+                file.write(f"[Test]:epoch:{self.cur_epoch},train_avg_loss:{train_avg_loss:.4f},train_correct_rate:{train_correct_rate:.4f}\n")
+                file.write(f"[Test]:epoch:{self.cur_epoch},eval_avg_loss:{eval_avg_loss:.4f},eval_correct_rate:{eval_correct_rate:.4f}\n")
+                self.cur_epoch+=1
+                self.scheduler.step()
+
+    @torch.no_grad()
+    def fit_test(self,name:str,dataloader):
+        """
+        使用当前参数在dataloder提供的数据集上进行测试
+        """
+        self.task.eval()
         total_loss=0.0
         total_correct=0
         total_samples=0
-        for i,batch in enumerate(self.test_dataloader):
+        for i,batch in enumerate(dataloader):
             imgs,labels=batch["imgs"],batch["labels"]
             result=self.eval_step(imgs,labels)
 
@@ -137,11 +156,11 @@ class Trainer:
             total_correct+=correct
             total_samples+=num_sample
 
-            print(f"[FitTest]:epoch:{self,self.cur_epoch},batch:{i},train_loss:{loss.item():.4f},correct:{correct},num_sample:{num_sample}")
+            print(f"[FitTest][{name}]:epoch:{self.cur_epoch},batch:{i},loss:{loss.item():.4f},correct:{correct},num_sample:{num_sample}")
 
-        avg_loss=total_loss/len(self.test_dataloader)
+        avg_loss=total_loss/len(dataloader)
         correct_rate=total_correct/total_samples
-        print(f"[FitTest]:epoch:{self.cur_epoch},avg_loss:{avg_loss:.4f},correct_rate:{correct_rate:.4f}")
+        print(f"[FitTest][{name}]:epoch:{self.cur_epoch},avg_loss:{avg_loss:.4f},correct_rate:{correct_rate:.4f}")
             
 
     def save(self,path):

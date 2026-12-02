@@ -4,7 +4,7 @@ from fantasil_data.datasets import Cifar10
 from fantasil_data.adapter import Cifar10TorchAdapter
 from torch.utils.data import DataLoader
 
-def build_CIFAR10_loader(mode,batch_size,shuffle,drop_last,sample_per_class,size,**kwargs)->DataLoader:
+def build_CIFAR10_loader(mode,enable_enhancement,batch_size,shuffle,drop_last,sample_per_class,size,**kwargs)->DataLoader:
 
     raw_dataset=load_from_huggingface(
         src="uoft-cs/cifar10",
@@ -12,7 +12,7 @@ def build_CIFAR10_loader(mode,batch_size,shuffle,drop_last,sample_per_class,size
     )
 
     cifar10=Cifar10(raw_dataset)
-    dataset=cifar10.build_dataset(mode=mode,sample_per_class=sample_per_class,size=size)
+    dataset=cifar10.build_dataset(mode=mode,enable_enhancement=enable_enhancement,sample_per_class=sample_per_class,size=size)
     adapter=Cifar10TorchAdapter(dataset)
 
     dataloader=adapter.build_loader(

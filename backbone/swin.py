@@ -34,11 +34,12 @@ class PatchMerging(nn.Module):
 
 class Swin(nn.Module):
 
-    def __init__(self,embed_dim=96,
-                 in_channel=3,patch_size=4,num_stage=4,
-                 window_sizes=[7,7,7,7],
-                 num_heads=[3,6,12,14],
-                 depths=[2,2,6,2],
+    def __init__(self,embed_dim,
+                 in_channel,patch_size,num_stage,
+                 window_sizes,
+                 shift_sizes,
+                 num_heads,
+                 depths,
                  dropout=0.1,
                  *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -53,7 +54,7 @@ class Swin(nn.Module):
         dims=[embed_dim*2**i for i in range(num_stage)]
         self.stages=nn.ModuleList(
             [
-                Stage(dims[i],num_heads[i],window_sizes[i],depths[i],dropout) for  i in range(num_stage)
+                Stage(dims[i],num_heads[i],window_sizes[i],shift_sizes[i],depths[i],dropout) for  i in range(num_stage)
             ]
         )
 
@@ -65,12 +66,12 @@ class Swin(nn.Module):
     def forward(self,x:torch.Tensor):
         x=self._patch_partition(x)
         x=self._linear_embedding(x)
-        x=self._add_position_encoding(x)
+        #x=self._add_position_encoding(x)
         x=self.stages[0](x)
         feature_list=[x]
         for merge,stage in zip(self.merges,self.stages[1:]):
             x=merge(x)
-            x=self._add_position_encoding(x)
+            #x=self._add_position_encoding(x)
             x=stage(x)
             feature_list.append(x)
         return feature_list

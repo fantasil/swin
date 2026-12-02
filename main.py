@@ -13,10 +13,11 @@ from fantasil_libs.utils.tools import position_encoding
 def main():
 
     device="cuda" if torch.cuda.is_available() else "cpu"
-    train_datalader=build_CIFAR10_loader("train",16,False,True,40,size=None)
-    valid_dataloader=build_CIFAR10_loader("valid",16,False,True,40,size=None)
-    test_dataloader=build_CIFAR10_loader("test",16,False,True,40,size=None)
-    model=SwinClassifier(embed_dim=96,in_channel=3,patch_size=2,num_stage=4,num_class=10,window_sizes=[7,4,2,2],num_heads=[3,6,12,24],depths=[2,2,6,2],dropout=0.1)
+    train_datalader=build_CIFAR10_loader("train",True,16,False,True,40,size=None)
+    valid_dataloader=build_CIFAR10_loader("train",False,16,False,True,40,size=None)
+    test_dataloader=build_CIFAR10_loader("test",False,16,False,True,40,size=None)
+
+    model=SwinClassifier(embed_dim=96,in_channel=3,patch_size=2,num_stage=4,num_class=10,window_sizes=[7,4,2,2],shift_sizes=[(3,3),(2,2),(1,1),(1,1)],num_heads=[3,6,12,24],depths=[2,2,6,2],dropout=0.1)
     task=Classification(model)
 
     trainer=Trainer(train_datalader,valid_dataloader,test_dataloader,task,device,epoches=100)
@@ -24,7 +25,7 @@ def main():
     path="/data/checkpoints/swin_100.cpkt"
     #trainer.load(path,"cpu")
     trainer.save(path)
-    trainer.fit_test()
+    #trainer.fit_test()
 
 
 from block import MsaBlock
