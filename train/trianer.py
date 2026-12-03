@@ -18,11 +18,31 @@ class Trainer:
         self.valid_dataloader=valid_dataloader
         self.test_dataloader=test_dataloader
         self.task=task.to(device)
-        self.optimizer=torch.optim.AdamW(self.task.parameters(),lr=1e-4)
+        decay_params,no_decay_params=self._build_decay_params()
+        self.optimizer=torch.optim.AdamW([
+            {"params":decay_params,"weight_decay":1e-4},
+            {"params":no_decay_params,"weight_decay":0.0}
+        ],lr=1e-4)
         self.scheduler=torch.optim.lr_scheduler.CosineAnnealingLR(self.optimizer,T_max=epoches,eta_min=1e-6)
         self.device=device
         self.epoches=epoches
         self.cur_epoch=0
+
+    def _build_decay_params(self,):
+        """
+        按是否需要支持weight_decay将task的参数拆分成两个列表
+        """
+        decay_params=[]
+        no_decay_params=[]
+
+        for name,param in self.task.named_parameters():
+            if not param.requires_grad:
+                continue
+            if param.ndim==1 or name.endswith(".bias"):
+                no_decay_params.append(param)
+            else:
+                decay_params.append(param)
+        return decay_params,no_decay_params
 
     def set_epoches(self,epoches:int):
         if self.cur_epoch!=0:
