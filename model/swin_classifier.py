@@ -1,4 +1,5 @@
 from backbone import Swin
+from pooling import QueryPooling
 from head import Head
 
 import torch
@@ -15,6 +16,7 @@ class SwinClassifier(nn.Module):
                            num_stage=num_stage,window_sizes=window_sizes,shift_sizes=shift_sizes,
                            num_heads=num_heads,depths=depths,dropout=dropout)
         final_dim=embed_dim*(2**(num_stage-1))
+        self.pooling=QueryPooling(final_dim,num_heads[-1],dropout)
         self.head=Head(final_dim,num_class)
 
 
@@ -24,5 +26,6 @@ class SwinClassifier(nn.Module):
 
         state_list=self.backbone(x)
         last_state=state_list[-1]
-        logits=self.head(last_state)
+        state=self.pooling(last_state)
+        logits=self.head(state)
         return logits

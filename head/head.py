@@ -5,6 +5,8 @@ import torch.nn as nn
 
 
 
+
+
 class Head(nn.Module):
 
     def __init__(self,embed_dim,num_class, *args, **kwargs):
@@ -13,9 +15,6 @@ class Head(nn.Module):
         self._init_weight()
 
     def forward(self,state:torch.Tensor):
-
-        B,H,W,C=state.shape
-        state=torch.mean(state,dim=(1,2))
         return self.proj(state)
 
 
