@@ -3,6 +3,7 @@ from typing import List
 from fantasil_backbones.ConvNeXt import ConvNeXt
 from pooling import QueryPooling,MeanPooling
 from head import Head
+from backbone import TorchResNet18
 
 import torch
 import torch.nn as nn
@@ -43,6 +44,13 @@ class Classifier(nn.Module):
         final_dim=channels[-1]
         pooling=MeanPooling()
         head=Head(final_dim,num_class)
+        return Classifier(backbone,pooling,head)
+
+    @classmethod
+    def from_reset18(cls,embed_dim,num_class):
+        backbone=TorchResNet18()
+        pooling=MeanPooling()
+        head=Head(embed_dim,num_class)
         return Classifier(backbone,pooling,head)
 
         

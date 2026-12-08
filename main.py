@@ -6,6 +6,7 @@ from fantasil_backbones.ConvNeXt import ConvNeXt
 
 import torch
 import torch.nn as nn
+from backbone import TorchResNet18
 from model import SwinClassifier,Classifier
 from tasks import Classification
 from train import Trainer
@@ -31,10 +32,12 @@ def main():
     valid_dataloader=build_CIFAR10_loader("train",valid_config,batch_size,False,True,40,size=None)
     test_dataloader=build_CIFAR10_loader("test",test_config,batch_size,False,True,40,size=None)
 
+    
     model=SwinClassifier(embed_dim=96,in_channel=3,patch_size=2,num_stage=4,num_class=10,window_sizes=[7,4,2,2],shift_sizes=[(3,3),(2,2),(1,1),(1,1)],num_heads=[3,6,12,24],depths=[2,2,6,2],dropout=0.1)
     model_cnn=Cifar10_CNN_Net()
     mdoel_convnext=Classifier.from_ConvNeXt(channels=[96,256,384,768],kernel_size=[3,3,3,3],block_depth=[3,3,9,3],patch_kernel_size=2,patch_stride=2,num_class=10)
-    task=Classification(mdoel_convnext)
+    model_reset18=Classifier.from_reset18(embed_dim=512,num_class=10)
+    task=Classification(model_reset18)
 
     trainer=Trainer(train_datalader,valid_dataloader,test_dataloader,task,device,epoches=epoches)
     trainer.fit()

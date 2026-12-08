@@ -12,6 +12,12 @@ def build_CIFAR10_loader(mode,aug_config,batch_size,shuffle,drop_last,sample_per
     )
 
 
+    # raw_dataset=load_from_huggingface(
+    #         src="zalando-datasets/fashion_mnist",
+    #         cache_dir="/data/cache"
+    #     )
+
+
 
     cifar10=Cifar10(raw_dataset)
     dataset=cifar10.build_dataset(mode=mode,aug_config=aug_config,sample_per_class=sample_per_class,size=size)
