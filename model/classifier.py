@@ -34,7 +34,8 @@ class Classifier(nn.Module):
                            num_stage=num_stage,window_sizes=window_sizes,shift_sizes=shift_sizes,
                            num_heads=num_heads,depths=depths,dropout=dropout)
         final_dim=embed_dim*(2**(num_stage-1))
-        pooling=QueryPooling(final_dim,num_heads[-1],dropout)
+        #pooling=QueryPooling(final_dim,num_heads[-1],dropout)
+        pooling=MeanPooling()
         head=Head(final_dim,num_class)
         return Classifier(backbone,pooling,head)
 

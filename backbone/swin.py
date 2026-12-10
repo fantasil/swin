@@ -100,6 +100,10 @@ class Swin(nn.Module):
         """
         return self.proj(x)
 
+    def _init_weight(self,):
+        nn.init.trunc_normal_(self.proj.weight,std=0.02)
+        nn.init.zeros_(self.proj.bias)
+
     # def _build_relative_postion_index(self,window_size:int):
     #     """
     #     构造相对位置索引
@@ -126,6 +130,3 @@ class Swin(nn.Module):
     #     relative_position_index=relative_coord.sum(-1) #求和得到一维索引
     #     return relative_position_index
 
-    def _init_weight(self,):
-        nn.init.trunc_normal_(self.proj.weight,std=0.02)
-        nn.init.zeros_(self.proj.bias)

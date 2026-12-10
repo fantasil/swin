@@ -152,6 +152,7 @@ class Trainer:
 
                 file.write(f"[Test]:epoch:{self.cur_epoch},train_avg_loss:{train_avg_loss:.4f},train_correct_rate:{train_correct_rate:.4f}\n")
                 file.write(f"[Test]:epoch:{self.cur_epoch},eval_avg_loss:{eval_avg_loss:.4f},eval_correct_rate:{eval_correct_rate:.4f}\n")
+                file.flush()
                 self.cur_epoch+=1
                 self.scheduler.step()
 

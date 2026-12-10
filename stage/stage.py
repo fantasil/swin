@@ -76,31 +76,6 @@ class Stage(nn.Module):
         return valid_mask&cyclic_shift_mask
             
 
-    # def _build_atten_mask(self,valid_mask:torch.Tensor,cyclic_shift_mask:torch.Tensor,window_size:int,shift_size:int):
-    #     """
-    #     valid_mask:[B,H,W]
-    #     cyclic_shift_mask:[BHW//M**2,M**2,M**2]
-    #     """
-
-    #     M=window_size
-    #     S=shift_size
-
-    #     if valid_mask is not None:
-    #         B,H,W=valid_mask.shape
-    #         if cyclic_shift_mask is not None:
-    #             valid_mask=torch.roll(valid_mask,shifts=(-S,-S),dims=(1,2))
-    #         assert H%M==0 and W%M==0,f"[CyclicShiftMask]:assert H%M=0 or W%M=0 failed with [H:{H},W:{W},M:{M}]"
-    #         valid_mask=valid_mask.view(B,H//M,M,W//M,M).permute(0,1,3,2,4).contiguous().view(B*H*W//M**2,M**2)
-    #         valid_mask=valid_mask[:,:,None]&valid_mask[:,None,:] #[BHW//M**2,M**2,M**2]
-    #         valid_mask=valid_mask.view(B*H*W//M**2,1,M**2,M**2)
-    #         if cyclic_shift_mask is not None:
-    #             atten_mask=valid_mask&cyclic_shift_mask
-    #         else:
-    #             atten_mask=valid_mask
-    #     else:
-    #         atten_mask=cyclic_shift_mask
-    #     return atten_mask
-    
     def _build_cyclic_shift_mask(self,height,width,window_size,shift_size,device):
         """
         构造roll之后的区域
@@ -127,7 +102,7 @@ class Stage(nn.Module):
         canvas[H-SH:, W-M:W-SW] = 7
         canvas[H-SH:, W-SW:] = 8
         # roll
-        canvas=torch.roll(canvas,shifts=(-SH,-SW),dims=(0,1))
+        # canvas=torch.roll(canvas,shifts=(-SH,-SW),dims=(0,1))
         # window-partition
         canvas=canvas.view(H//M,M,W//M,M).permute(0,2,1,3).contiguous().view(-1,M**2) #[HW//M**2,M**2]
 
@@ -187,7 +162,31 @@ class Stage(nn.Module):
     def _crop(self,x:torch.Tensor,H:int,W:int):
         return x[:,:H,:W,:]
 
-        
+    # def _build_atten_mask(self,valid_mask:torch.Tensor,cyclic_shift_mask:torch.Tensor,window_size:int,shift_size:int):
+    #     """
+    #     valid_mask:[B,H,W]
+    #     cyclic_shift_mask:[BHW//M**2,M**2,M**2]
+    #     """
+
+    #     M=window_size
+    #     S=shift_size
+
+    #     if valid_mask is not None:
+    #         B,H,W=valid_mask.shape
+    #         if cyclic_shift_mask is not None:
+    #             valid_mask=torch.roll(valid_mask,shifts=(-S,-S),dims=(1,2))
+    #         assert H%M==0 and W%M==0,f"[CyclicShiftMask]:assert H%M=0 or W%M=0 failed with [H:{H},W:{W},M:{M}]"
+    #         valid_mask=valid_mask.view(B,H//M,M,W//M,M).permute(0,1,3,2,4).contiguous().view(B*H*W//M**2,M**2)
+    #         valid_mask=valid_mask[:,:,None]&valid_mask[:,None,:] #[BHW//M**2,M**2,M**2]
+    #         valid_mask=valid_mask.view(B*H*W//M**2,1,M**2,M**2)
+    #         if cyclic_shift_mask is not None:
+    #             atten_mask=valid_mask&cyclic_shift_mask
+    #         else:
+    #             atten_mask=valid_mask
+    #     else:
+    #         atten_mask=cyclic_shift_mask
+    #     return atten_mask
+    
   
 
     
