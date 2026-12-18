@@ -10,7 +10,6 @@ class TorchResNet18(nn.Module):
         self.model = timm.create_model("hf_hub:SamAdamDay/resnet18_cifar10", pretrained=False)
         print(f"[ResNet18]:model:{self.model}")
 
-
     def forward(self,x:torch.Tensor):
         logits:torch.Tensor=self.model(x)
         

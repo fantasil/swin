@@ -44,6 +44,7 @@ class Swin(nn.Module):
                  *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.proj=nn.Linear(patch_size**2*in_channel,embed_dim) 
+        self.conv=nn.Conv2d(in_channel,out_channels=embed_dim,kernel_size=patch_size,stride=patch_size)
         
         self.merges=nn.ModuleList(
             [
@@ -64,9 +65,13 @@ class Swin(nn.Module):
         self._init_weight()
 
     def forward(self,x:torch.Tensor):
-        x=self._patch_partition(x)
-        x=self._linear_embedding(x)
+        """
+        x:[B,C,H,W]
+        """
+        # x=self._patch_partition(x)
+        # x=self._linear_embedding(x)
         #x=self._add_position_encoding(x)
+        x=self._conv_embedding(x)
         x=self.stages[0](x)
         feature_list=[x]
         for merge,stage in zip(self.merges,self.stages[1:]):
@@ -99,6 +104,17 @@ class Swin(nn.Module):
         x:[B,H,W,C],
         """
         return self.proj(x)
+
+    def _conv_embedding(self,x:torch.Tensor):
+        """
+        x:[B,C,H,W]
+        """
+        x=self.conv(x)
+        x=x.permute(0,2,3,1).contiguous()
+        return x
+
+
+        
 
     def _init_weight(self,):
         nn.init.trunc_normal_(self.proj.weight,std=0.02)

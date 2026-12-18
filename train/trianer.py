@@ -1,5 +1,6 @@
 from tasks import Classification
 from data import build_CIFAR10_loader
+from torch.utils.tensorboard import SummaryWriter
 
 import torch
 import torch.nn as nn
@@ -12,7 +13,8 @@ class Trainer:
                  test_dataloader,
                  task:Classification,
                  device:torch.device,
-                 epoches
+                 epoches,
+                 log_dir=""
                  ):
         self.train_dataloader=train_dataloader
         self.valid_dataloader=valid_dataloader
@@ -27,6 +29,8 @@ class Trainer:
         self.device=device
         self.epoches=epoches
         self.cur_epoch=0
+        self.writter=SummaryWriter(log_dir=log_dir,flush_secs=20)
+        
 
     def _build_decay_params(self,):
         """
@@ -64,13 +68,14 @@ class Trainer:
         logits:torch.Tensor=output["logits"]
         
         preds=logits.argmax(dim=-1)
-        correct=(preds==labels).sum().item()
+        correct=(preds==labels).sum()
         loss.backward()
+        #self._check_grad()
         self.optimizer.step()
        
         return {
             "loss":loss.detach(),
-            "correct":correct,
+            "correct":correct.detach(),
             "num_sample":labels.size(0)
         }
 
@@ -85,7 +90,7 @@ class Trainer:
         logits:torch.Tensor=output["logits"]
 
         preds=logits.argmax(dim=-1)
-        correct=(preds==labels).sum().item()
+        correct=(preds==labels).sum()
         
         return {
             "loss":loss,
@@ -108,6 +113,7 @@ class Trainer:
     def fit(self):
         with open("temp.txt","a",encoding="utf-8") as file:
             while self.cur_epoch<self.epoches:
+                tag=f"batch/epoch_{self.cur_epoch:04d}"
                 self.task.train()
                 train_total_loss=0.0
                 train_total_correct=0
@@ -116,16 +122,16 @@ class Trainer:
                     imgs,labels=batch["imgs"],batch["labels"]
                     result=self.train_step(imgs,labels)
                     loss:torch.Tensor=result["loss"]
-                    correct=result["correct"]
-                    num_sample=result["num_sample"]
+                    correct:torch.Tensor=result["correct"]
+                    num_sample:int=result["num_sample"]
 
-                    print(f"[Fit][Train]:epoch:{self.cur_epoch},batch:{i},train_loss:{loss.item():.4f},correct:{correct},num_sample:{num_sample}")
-                    
+                    print(f"[Fit][Train]:epoch:{self.cur_epoch},batch:{i},train_loss:{loss.item():.4f},correct:{correct.item()},num_sample:{num_sample}")
+                    self.writter.add_scalar(f"{tag}/train_loss",loss.item(),global_step=i)
                     train_total_loss+=loss.item()
                     train_total_correct+=correct
                     train_total_sample+=num_sample
                 train_avg_loss=train_total_loss/len(self.train_dataloader)
-                train_correct_rate=train_total_correct/train_total_sample
+                train_correct_rate=train_total_correct.item()/train_total_sample
 
                 self.task.eval()
                 eval_total_loss=0.0
@@ -138,13 +144,13 @@ class Trainer:
                     correct=result["correct"]
                     num_sample=result["num_sample"]
                     
-                    print(f"[Fit][Valid]:epoch:{self.cur_epoch},batch:{i},eval_loss:{loss.item():.4f},correct:{correct},num_sample:{num_sample}")
-
+                    print(f"[Fit][Valid]:epoch:{self.cur_epoch},batch:{i},eval_loss:{loss.item():.4f},correct:{correct.item()},num_sample:{num_sample}")
+                    self.writter.add_scalar(f"{tag}/valid_loss",loss.item(),global_step=i)
                     eval_total_loss+=loss.item()
                     eval_total_correct+=correct
                     eval_total_sample+=num_sample
                 eval_avg_loss=eval_total_loss/len(self.valid_dataloader)
-                eval_correct_rate=eval_total_correct/eval_total_sample
+                eval_correct_rate=eval_total_correct.item()/eval_total_sample
 
                 
                 print(f"[Test]:epoch:{self.cur_epoch},train_avg_loss:{train_avg_loss:.4f},train_correct_rate:{train_correct_rate:.4f}")
@@ -152,6 +158,10 @@ class Trainer:
 
                 file.write(f"[Test]:epoch:{self.cur_epoch},train_avg_loss:{train_avg_loss:.4f},train_correct_rate:{train_correct_rate:.4f}\n")
                 file.write(f"[Test]:epoch:{self.cur_epoch},eval_avg_loss:{eval_avg_loss:.4f},eval_correct_rate:{eval_correct_rate:.4f}\n")
+
+                self.writter.add_scalar(f"epoch/train_loss",train_avg_loss,global_step=self.cur_epoch)
+                self.writter.add_scalar(f"epoch/valid_loss",eval_avg_loss,global_step=self.cur_epoch)
+
                 file.flush()
                 self.cur_epoch+=1
                 self.scheduler.step()
@@ -182,6 +192,57 @@ class Trainer:
         avg_loss=total_loss/len(dataloader)
         correct_rate=total_correct/total_samples
         print(f"[FitTest][{name}]:epoch:{self.cur_epoch},avg_loss:{avg_loss:.4f},correct_rate:{correct_rate:.4f}")
+
+    def _epoch_task(self,dataloader,mode="train"):
+
+        if mode=="train":
+            self.task.train()
+        else:
+            self.task.eval()
+
+        for batch in dataloader:
+            imgs,labels=batch["imgs"],batch["labels"]
+
+    # def _epoch_task_train(self,dataloader):
+    #     self.task.train()
+    #     total_loss:torch.Tensor=torch.tensor([0.0],dtype=torch.float32,device=self.device)
+    #     total_correct:torch.Tensor=torch.tensor([0],dtype=torch.int32,device=self.device)
+    #     total_sample:int=0
+    #     for batch in dataloader:
+    #         imgs,labels=batch["imgs"],batch["labels"]
+    #         result=self.train_step(imgs,labels)
+    #         loss:torch.Tensor=result["loss"]
+    #         correct:torch.Tensor=result["result"]
+    #         num_sample:int=result["num_sample"]
+
+    #         total_loss+=loss
+    #         total_correct+=correct
+    #         total_sample+=num_sample
+
+    #     avg_loss=total_loss.item()/len(dataloader)
+    #     correct_rate=total_correct.item()/total_sample
+    #     return avg_loss,correct_rate
+
+
+
+
+    def _check_grad(self,):
+        for name,param in self.task.model.named_parameters():
+            if not param.requires_grad:
+                continue
+
+            grad=param.grad
+            if grad is None:
+                print(f"[None]:{name}")
+
+            print(
+                f"[GRAD] {name}: "
+                f"shape={tuple(grad.shape)}, "
+                f"mean={grad.abs().mean().item():.6e}, "
+                f"max={grad.abs().max().item():.6e}, "
+                f"finite={grad.isfinite().all().item()}"
+            )
+
             
 
     def save(self,path):
